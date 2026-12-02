@@ -25,6 +25,15 @@ plt.ylabel("Average demand")
 plt.title("Average demand per weekday 2014-2016")
 plt.show()
 
+#c) Share of zero-demand days in 2014-2016
+d_total  = len(D)
+d_zero   = np.sum(D == 0)
+share    = d_zero / d_total
+
+print("c) Total days:", d_total)
+print("Zero-demand days:", d_zero)
+print("Share of zero-demand days:", round(share * 100, 1), "%")
+
 #Seasonal rend.
 
 # b)
