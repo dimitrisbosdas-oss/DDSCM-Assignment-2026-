@@ -11,13 +11,18 @@ plt.xlabel("Demand")
 plt.ylabel("Date")
 plt.show()
 
-for i in range(0, len(D), 7):      # Computing the average demand per weekday
-    d_w = D[i:i+7]
-    print(d_w)
+weekday_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+weekday_avg = np.zeros(7)
 
-plt.plot(d_w)
-plt.xlabel("Demand")
-plt.ylabel("Week")
+for k in range(7):
+    weekday_avg[k] = D[k::7].mean()
+    print(weekday_names[k], "average =", round(weekday_avg[k], 3))
+
+plt.figure(figsize=(7, 4))
+plt.bar(weekday_names, weekday_avg)
+plt.xlabel("Day of the week")
+plt.ylabel("Average demand")
+plt.title("Average demand per weekday 2014-2016")
 plt.show()
 
 #Seasonal rend.
