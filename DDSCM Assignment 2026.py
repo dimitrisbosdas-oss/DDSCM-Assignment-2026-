@@ -42,8 +42,8 @@ print(d_MA_ES)
 
 # 3. MA_Wkd(n = 4): Moving average on the past 4 same weekdays
 d_MA_Wkd = []
-d_Mnd = D[0::7]
 for t in range(28, len(D)):
-    d_MA_Wkd = [float(np.mean(D[t - 28 : t : 7]))]
+  avg_wkd = float(np.mean(D[t - 28 : t : 7]))
+  d_MA_Wkd.append(avg_wkd)
 print(d_MA_Wkd)
     
