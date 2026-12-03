@@ -36,6 +36,15 @@ print("a3) Total days:", d_total)
 print("Zero-demand days:", d_zero)
 print("Share of zero-demand days:", round(share * 100, 1), "%")
 
+# negative demand?
+print(flm_1[flm_1["D_demand"] < 0])
+
+# missing days?
+dates = pd.to_datetime(flm_1["Date"], format="%Y%m%d")
+gaps = dates.diff().dt.days
+print(flm_1.loc[gaps > 1])
+
+
 #Seasonal rend.
 
 # b)
@@ -183,3 +192,15 @@ for alpha in alphas:
         best_alpha = alpha
 
 print(f"\nBest alpha: {best_alpha}")
+
+# negative demand = impossible, these are errors
+print(flm_1[flm_1["D_demand"] < 0])
+
+# check for missing days
+dates = pd.to_datetime(flm_1["Date"], format="%Y%m%d")
+gaps = dates.diff().dt.days
+print(flm_1.loc[gaps > 1])
+
+# check temperature and rainfall ranges
+print(flm_1["WT_TempTimes10"].describe())
+print(flm_1["WR_RainfallTimes10"].describe())
