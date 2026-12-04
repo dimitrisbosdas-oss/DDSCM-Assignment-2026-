@@ -137,3 +137,73 @@ for alpha in alphas:
     if err < best_lasso_err:
         best_lasso_err, best_lasso_a = err, alpha
 print(f"  Best Lasso alpha = {best_lasso_a}, val RMSE = {best_lasso_err:.4f}")
+
+# d)
+
+flm_2  = pd.read_csv("Data2017DemandWeather.csv")
+D_2017 = flm_2["D_demand"].to_numpy()
+
+D_all = np.concatenate([D, D_2017])
+n_tr  = len(D)                        
+N     = len(D_all)                    
+
+# aligned forecasts
+F_MA  = np.full(N, np.nan)
+F_XS  = np.full(N, np.nan)
+F_WKD = np.full(N, np.nan)
+
+for t in range(4, N):
+    F_MA[t] = np.mean(D_all[t-4:t])
+
+F_XS[4] = np.mean(D_all[:4])         
+for t in range(5, N):
+    F_XS[t] = a * D_all[t-1] + (1 - a) * F_XS[t-1]
+
+for t in range(28, N):
+    F_WKD[t] = np.mean(D_all[t-28:t:7])
+
+# ML: lag matrix over D_all
+X_all = []
+y_all = []
+for t in range(p, N):
+    row = []
+    for lag in range(1, p + 1):
+        row.append(D_all[t - lag])
+    X_all.append(row)
+    y_all.append(D_all[t])
+X_all = np.array(X_all)
+y_all = np.array(y_all)
+
+split = n_tr - p   # rows whose target lies in 2014-2016
+X_fit, y_fit = X_all[:split], y_all[:split]
+
+ols_d   = LinearRegression().fit(X_fit, y_fit)
+ridge_d = Ridge(alpha=best_ridge_a).fit(X_fit, y_fit)
+lasso_d = Lasso(alpha=best_lasso_a, max_iter=100000).fit(X_fit, y_fit)
+
+F_OLS   = np.full(N, np.nan)
+F_RIDGE = np.full(N, np.nan)
+F_LASSO = np.full(N, np.nan)
+F_OLS[p:]   = ols_d.predict(X_all)
+F_RIDGE[p:] = ridge_d.predict(X_all)
+F_LASSO[p:] = lasso_d.predict(X_all)
+
+# fair comparison windows
+tr0, tr1 = 28, n_tr        # train: skip 28 warm-up days
+te0, te1 = n_tr, N         # test: all of 2017
+
+def calc_r2(F, lo, hi):
+    yt, fp = D_all[lo:hi], F[lo:hi]
+    return 1 - np.sum((yt - fp)**2) / np.sum((yt - yt.mean())**2)
+
+methods = [("MA(4)", F_MA, None), ("XS(0.4)", F_XS, None),
+           ("MA_Wkd(4)", F_WKD, None), ("OLS", F_OLS, ols_d),
+           ("Ridge", F_RIDGE, ridge_d), ("Lasso", F_LASSO, lasso_d)]
+
+print("\nmethod        R2train   R2test   RMSEtrain  RMSEtest")
+for name, F, mdl in methods:
+    r2tr = f"{calc_r2(F, tr0, tr1):.4f}" if mdl is not None else "   -"
+    r2te = f"{calc_r2(F, te0, te1):.4f}" if mdl is not None else "   -"
+    rmtr = calc_rmse(D_all[tr0:tr1], F[tr0:tr1])
+    rmte = calc_rmse(D_all[te0:te1], F[te0:te1])
+    print(f"{name:12s} {r2tr:>8} {r2te:>8}  {rmtr:8.4f}  {rmte:8.4f}")
