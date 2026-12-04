@@ -15,7 +15,7 @@ plt.show()
 
 weekday_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 weekday_avg = np.zeros(7)
-
+print ("a) ")
 for k in range(7):
     weekday_avg[k] = D[k::7].mean()
     print(weekday_names[k], "average =", round(weekday_avg[k], 3))
@@ -40,7 +40,7 @@ print("Share of zero-demand days:", round(share * 100, 1), "%")
 print(flm_1[flm_1["D_demand"] < 0])
 
 # missing days?
-dates = pd.to_datetime(flm_1["Date"], format="%Y%m%d")
+dates = pd.to_datetime(flm_1["Date"].astype(str), format="%Y%m%d")
 gaps = dates.diff().dt.days
 print(flm_1.loc[gaps > 1])
 
@@ -54,7 +54,7 @@ for t in range(4, len(D)):
     d_w = D[t-4:t]
     avg = float(np.mean(d_w))
     d_MA.append(avg)
-    
+print ("b) ")    
 print(f"b1) MA(4) forecast for Jan 10, 2014: {d_MA[0]}")
 
 # 2) Exponential smoothing
@@ -88,7 +88,7 @@ for t in range(p, len(D)):
 
 X = np.array(X)
 y = np.array(y)
-
+print ("c) ")
 print("Shape of X:", X.shape)
 print("Shape of y:", y.shape)
 
@@ -106,7 +106,6 @@ print("  RMSE train:", round(calc_rmse(y, ols.predict(X)), 4))   # was rmse() ->
 print("  coefficients:", np.round(ols.coef_, 4))
 print("  intercept:", round(ols.intercept_, 4))
 
-# --- Chronological split: 2014-2015 train, 2016 validation ---
 # 2014 = 360 days (starts 06/01), 2015 = 365 days, total = 725
 n_train = 725 - p   # 721
 
@@ -199,7 +198,7 @@ def calc_r2(F, lo, hi):
 methods = [("MA(4)", F_MA, None), ("XS(0.4)", F_XS, None),
            ("MA_Wkd(4)", F_WKD, None), ("OLS", F_OLS, ols_d),
            ("Ridge", F_RIDGE, ridge_d), ("Lasso", F_LASSO, lasso_d)]
-
+print ("d) ")
 print("\nmethod        R2train   R2test   RMSEtrain  RMSEtest")
 for name, F, mdl in methods:
     r2tr = f"{calc_r2(F, tr0, tr1):.4f}" if mdl is not None else "   -"
@@ -207,3 +206,66 @@ for name, F, mdl in methods:
     rmtr = calc_rmse(D_all[tr0:tr1], F[tr0:tr1])
     rmte = calc_rmse(D_all[te0:te1], F[te0:te1])
     print(f"{name:12s} {r2tr:>8} {r2te:>8}  {rmtr:8.4f}  {rmte:8.4f}")
+    
+# e) 
+W_all = np.concatenate([flm_1[["WT_TempTimes10", "WR_RainfallTimes10"]].to_numpy(),
+                        flm_2[["WT_TempTimes10", "WR_RainfallTimes10"]].to_numpy()]) / 10
+
+dates_all = pd.to_datetime(pd.concat([flm_1["Date"], flm_2["Date"]]).astype(str),
+                           format="%Y%m%d")
+wd = dates_all.dt.day_of_week.to_numpy()
+dum = np.zeros((len(D_all), 6))
+for k in range(1, 7):
+    dum[:, k-1] = (wd == k).astype(float)
+
+X2_all = np.hstack([X_all, W_all[p:], dum[p:]])
+
+# f)
+from sklearn.preprocessing import StandardScaler
+
+split = n_tr - p
+X2_fit, y2_fit = X2_all[:split], y_all[:split]
+
+ols_g = LinearRegression().fit(X2_fit, y2_fit)          # unscaled
+
+sc = StandardScaler().fit(X2_fit)
+X2s = sc.transform(X2_all)
+ridge_g = Ridge(alpha=best_ridge_a).fit(X2s[:split], y2_fit)
+lasso_g = Lasso(alpha=best_lasso_a, max_iter=100000).fit(X2s[:split], y2_fit)
+print("f)")
+for name, mdl, Xu in [("OLS", ols_g, X2_all),
+                      ("Ridge", ridge_g, X2s),
+                      ("Lasso", lasso_g, X2s)]:
+    F = np.full(N, np.nan)
+    F[p:] = mdl.predict(Xu)
+    print(f"{name:6s} R2tr={calc_r2(F,28,n_tr):.4f} R2te={calc_r2(F,n_tr,N):.4f} "
+          f"RMSEtr={calc_rmse(D_all[28:n_tr],F[28:n_tr]):.4f} "
+          f"RMSEte={calc_rmse(D_all[n_tr:N],F[n_tr:N]):.4f}")
+    
+#g
+feature_names = ["D_t-1", "D_t-2", "D_t-3", "D_t-4", "Temp", "Rain",
+                 "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+print("\ng1) OLS coefficients and intercept:")
+print(f"intercept: {ols_g.intercept_:.4f}")
+for nm, w in zip(feature_names, ols_g.coef_):
+    print(f"{nm:8s} {w:.4f}")
+
+
+t = int(np.where(dates_all == pd.Timestamp("2014-07-03"))[0][0])
+row = X2_all[t - p]
+
+pred = ols_g.predict(row.reshape(1, -1))[0]
+print(f"\ng2) Prediction for 03-07-2014: {pred:.4f}")
+print(f"    actual demand: {D_all[t]}")
+print(f"    weekday: {dates_all.iloc[t].day_name()}")
+
+
+print("\ng3) Manual calculation:")
+total = ols_g.intercept_
+print(f"intercept  = {ols_g.intercept_:.4f}")
+for nm, v, w in zip(feature_names, row, ols_g.coef_):
+    print(f"{nm:8s} = {v:8.3f} * {w:8.4f} = {v*w:8.4f}")
+    total += v * w
+print(f"sum        = {total:.4f}")
